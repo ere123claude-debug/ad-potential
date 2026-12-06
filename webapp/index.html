@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Оценить канал</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root { color-scheme: light; --bg:#f4f6fa; --card:#fff; --text:#192331; --hint:#596879; --button:#285bd4; --button-text:#fff; --border:#8b96a680; }
+    @media(prefers-color-scheme:dark) { :root { color-scheme:dark; --bg:#141820; --card:#202631; --text:#edf2fa; --hint:#aab8ca; --button:#81aaff; --button-text:#101c32; } }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,sans-serif; padding:24px 16px max(24px,env(safe-area-inset-bottom)); }
+    main { max-width:540px; margin:auto; }
+    .eyebrow { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--hint); }
+    h1 { font-size:29px; line-height:1.15; margin:10px 0; }
+    p { color:var(--hint); margin:10px 0 20px; }
+    form { background:var(--card); padding:22px; border-radius:20px; }
+    label { display:block; font-weight:600; margin-bottom:18px; }
+    input,select { display:block; width:100%; min-width:0; margin-top:7px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text); font:inherit; }
+    input:focus,select:focus { outline:2px solid var(--button); outline-offset:2px; }
+    input:disabled { opacity:.5; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .check { display:flex; align-items:center; gap:10px; font-weight:400; }
+    .check input { width:20px; height:20px; margin:0; }
+    details { border-top:1px solid var(--border); padding-top:16px; margin-bottom:20px; }
+    summary { cursor:pointer; font-weight:600; margin-bottom:12px; }
+    small { display:block; font-size:13px; font-weight:400; color:var(--hint); margin-top:6px; }
+    button { width:100%; padding:15px; border:0; border-radius:12px; background:var(--button); color:var(--button-text); font:600 17px system-ui; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:wait; }
+    #status { white-space:pre-line; margin:0 0 14px; font-weight:600; }
+    .foot { font-size:13px; text-align:center; margin-top:16px; }
+    @media(max-width:370px) { .row { grid-template-columns:1fr; gap:0; } form { padding:16px; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Реклама в Telegram</div>
+  <h1>Стоит ли размещаться?</h1>
+  <p>Сравним цену, охват и условия. Оценку и разбор пришлёт бот.</p>
+  <form id="form" novalidate>
+    <label>Адрес канала *
+      <input id="channel" type="text" placeholder="@channel или t.me/channel" maxlength="200" autocomplete="off" required>
+      <small>Для закрытого канала: ссылка t.me/+… и статистика вручную.</small>
+    </label>
+    <label>Цена размещения, ₽ *
+      <input id="price" type="number" min="0.01" max="1000000000" step="any" inputmode="decimal" placeholder="Например, 3000" required>
+    </label>
+    <label>Тематика <small>Необязательно — влияет на пороги цены за охват</small>
+      <select id="niche">
+        <option value="general" selected>Общая / не указана</option>
+        <option value="entertainment">Развлечения</option><option value="news">Новости</option>
+        <option value="education">Образование</option><option value="business">Бизнес</option>
+        <option value="finance">Финансы</option><option value="crypto">Криптовалюты</option>
+      </select>
+    </label>
+    <label>Формат рекламы
+      <select id="ad_format">
+        <option value="post">Обычный пост</option><option value="button">Пост с кнопкой</option>
+        <option value="video">Видео / кружок</option><option value="native">Нативная интеграция</option><option value="repost">Репост</option>
+      </select>
+    </label>
+    <div class="row">
+      <label>В топе, часов<input id="top_hours" type="number" min="0" max="876000" step="any" value="0" inputmode="decimal" required><small>0 — без закрепления в топе</small></label>
+      <label>В ленте, часов<input id="feed_hours" type="number" min="0" max="876000" step="any" value="24" inputmode="decimal" required></label>
+    </div>
+    <label class="check"><input id="forever" type="checkbox">Оставить в ленте навсегда</label>
+    <details id="manual"><summary>Статистика вручную · необязательно</summary>
+      <small>Если бот не получит статистику автоматически, заполните оба поля. Введённые значения имеют приоритет.</small>
+      <label>Подписчики<input id="subscribers" type="number" min="1" max="10000000000" step="1" inputmode="numeric" placeholder="Например, 20000"></label>
+      <label>Типичные просмотры поста<input id="average_views" type="number" min="0.01" max="10000000000" step="any" inputmode="decimal" placeholder="Например, 6000"><small>По возможности укажите медиану просмотров недавних постов без самых свежих.</small></label>
+    </details>
+    <div id="status" role="status" aria-live="polite"></div>
+    <button id="submit" type="submit">Оценить</button>
+  </form>
+  <p class="foot">После отправки форма закроется.<br>Оценка — ориентир для переговоров, а не прогноз продаж.</p>
+</main>
+<script>
+  'use strict';
+  const tg = window.Telegram?.WebApp;
+  const el = id => document.getElementById(id);
+  function applyTheme() {
+    const theme = tg?.themeParams || {};
+    const map = {bg_color:'--bg', secondary_bg_color:'--card', text_color:'--text', hint_color:'--hint', button_color:'--button', button_text_color:'--button-text'};
+    for (const [key, css] of Object.entries(map)) {
+      if (/^#[0-9a-f]{6}$/i.test(theme[key] || '')) document.documentElement.style.setProperty(css, theme[key]);
+    }
+    if (tg?.colorScheme) document.documentElement.style.colorScheme = tg.colorScheme;
+  }
+  applyTheme();
+  tg?.onEvent('themeChanged', applyTheme);
+  tg?.ready();
+  tg?.expand();
+  // initData не проверяем: при запуске keyboard Mini App оно может быть пустым.
+  if (!tg?.platform || tg.platform === 'unknown') {
+    el('status').textContent = 'Для отправки откройте форму кнопкой «Оценить канал» в личном чате с ботом. Здесь доступен просмотр формы.';
+  }
+  el('forever').addEventListener('change', () => { el('feed_hours').disabled = el('forever').checked; });
+  function number(id, label, min, max, optional=false, integer=false) {
+    const input = el(id);
+    if (optional && !input.value.trim()) return null;
+    const value = Number(input.value);
+    if (!input.value.trim() || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+      if (input.closest('details')) input.closest('details').open = true;
+      input.focus();
+      throw new Error(`${label}: введите ${integer ? 'целое ' : ''}число от ${min} до ${max}.`);
+    }
+    return value;
+  }
+  el('form').addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      const channel = el('channel').value.trim();
+      const publicPattern = /^(?:@|(?:https:\/\/)?t\.me\/(?:s\/)?)?[A-Za-z][A-Za-z0-9_]{3,31}\/?$/;
+      const privatePattern = /^(?:https:\/\/)?t\.me\/(?:\+|joinchat\/)[A-Za-z0-9_-]{8,128}\/?$/;
+      if (channel.length > 200 || (!publicPattern.test(channel) && !privatePattern.test(channel))) {
+        el('channel').focus(); throw new Error('Укажите @name, t.me/name или ссылку-приглашение t.me/+… без параметров.');
+      }
+      const data = {
+        channel, price:number('price','Цена',0.01,1e9), ad_format:el('ad_format').value, niche:el('niche').value,
+        top_hours:number('top_hours','Время в топе',0,876000),
+        feed_hours:el('forever').checked ? null : number('feed_hours','Время в ленте',0,876000),
+        subscribers:number('subscribers','Подписчики',1,1e10,true,true),
+        average_views:number('average_views','Типичные просмотры',0.01,1e10,true)
+      };
+      if (!['general','entertainment','news','education','business','finance','crypto'].includes(data.niche)) throw new Error('Выберите известную тематику канала.');
+      if (data.feed_hours !== null && data.top_hours > data.feed_hours) throw new Error('Время в топе не может превышать время в ленте.');
+      if (privatePattern.test(channel) && (data.subscribers === null || data.average_views === null)) {
+        el('manual').open = true; throw new Error('Для закрытого канала заполните подписчиков и средние просмотры вручную.');
+      }
+      if (!tg?.platform || tg.platform === 'unknown') throw new Error('Откройте форму кнопкой «Оценить канал» на клавиатуре бота в Telegram.');
+      const payload = JSON.stringify(data);
+      if (new TextEncoder().encode(payload).length > 4096) throw new Error('Данные формы слишком длинные.');
+      el('submit').disabled = true;
+      tg.sendData(payload); // Только KeyboardButton(web_app=...), после отправки Telegram закрывает форму.
+      el('status').textContent = 'Данные переданы Telegram. Результат придёт в чат. Если форма не закрылась, откройте её с клавиатуры бота.';
+      // Позволяем повторить отправку при неподдерживаемом способе запуска.
+      setTimeout(() => { el('submit').disabled = false; }, 5000);
+    } catch (error) {
+      el('status').textContent = error.message;
+      el('submit').disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
